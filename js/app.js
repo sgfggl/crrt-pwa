@@ -173,6 +173,10 @@ function renderPrescribeView() {
               <option value="false" ${!state.postHasCalcium ? 'selected' : ''}>无钙置换液/透析液</option>
             </select>
           </div>
+          <div class="field field-full">
+            <label>患者当前动脉 HCO₃⁻（用于精准计算 5% 碳酸氢钠走速） <span class="unit">mmol/L</span></label>
+            <input type="number" class="input" data-field="patientHco3" value="${state.patientHco3}" min="5" max="45" step="1" />
+          </div>
         </div>
       ` : ''}
     </section>
@@ -231,16 +235,26 @@ function renderPrescribeView() {
             <div class="metric-value">${round(calc.rca.estCaPumpMlH, 1)} <span style="font-size:12px;font-weight:600;">mL/h</span></div>
             <div class="metric-sub">${calc.rca.calciumAgent.name} · 按体内iCa²⁺滴定</div>
           </div>
+          <div class="metric-box ${calc.rca.estNaHco3MlH === 0 ? 'caution' : 'safe'}">
+            <div class="metric-label">5% 碳酸氢钠建议走速</div>
+            <div class="metric-value">${calc.rca.estNaHco3MlH} <span style="font-size:12px;font-weight:600;">mL/h</span></div>
+            <div class="metric-sub">${calc.rca.estNaHco3MlH === 0 ? '产碱已够，建议暂停' : `已按 HCO₃⁻ ${state.patientHco3} 扣除产碱`}</div>
+          </div>
+          <div class="metric-box">
+            <div class="metric-label">预计体内产碱量 (HCO₃⁻)</div>
+            <div class="metric-value">${round(calc.rca.estHco3GenMmolH, 1)} <span style="font-size:12px;font-weight:600;">mmol/h</span></div>
+            <div class="metric-sub">废液总碱需求 ≈ ${round(calc.rca.totalBufferDemandMmolH, 1)} mmol/h</div>
+          </div>
+        </div>
+
+        <div class="alert ${calc.rca.estNaHco3MlH === 0 ? 'alert-caution' : 'alert-safe'}" style="margin-bottom:10px;">
+          <strong>5% 碳酸氢钠调整：</strong>${calc.rca.naHco3Advice}
         </div>
 
         <div class="kv-list">
           <div class="kv-row">
             <span class="kv-key">枸橼酸输入负荷</span>
             <span class="kv-val">${round(calc.rca.citLoadMmolH, 1)} mmol/h</span>
-          </div>
-          <div class="kv-row">
-            <span class="kv-key">预计体内产碱量 (HCO₃⁻ 等效)</span>
-            <span class="kv-val">约 ${round(calc.rca.estHco3GenMmolH, 1)} mmol/h（需下调 5% NaHCO₃）</span>
           </div>
           <div class="kv-row">
             <span class="kv-key">${state.anticoag === 'citrate05' ? '0.5% 枸橼酸置换液 (5000mL)' : '4% 枸橼酸钠 (200mL)'} 换袋周期</span>
@@ -323,7 +337,7 @@ function renderFluidView() {
         <span class="badge badge-accent">5000 mL/袋</span>
       </div>
 
-      <div class="form-grid-3">
+      <div class="form-grid">
         <div class="field">
           <label>血钾 K⁺ <span class="unit">mmol/L</span></label>
           <input type="number" class="input" data-field="patientK" value="${state.patientK}" min="1.5" max="9.0" step="0.1" />
@@ -336,30 +350,42 @@ function renderFluidView() {
           <label>血糖 Glu <span class="unit">mmol/L</span></label>
           <input type="number" class="input" data-field="patientGlu" value="${state.patientGlu}" min="1.5" max="35.0" step="0.5" />
         </div>
+        <div class="field">
+          <label>动脉 HCO₃⁻ <span class="unit">mmol/L</span></label>
+          <input type="number" class="input" data-field="patientHco3" value="${state.patientHco3}" min="5" max="45" step="1" />
+        </div>
       </div>
 
       <div class="divider"></div>
 
-      <div class="form-grid-3">
+      <div class="metrics-grid">
         <div class="metric-box ${citRes.kLevel}">
-          <div class="metric-label">加 ${kclName}</div>
+          <div class="metric-label">每袋加 ${kclName}</div>
           <div class="metric-value">${citRes.kclMl} <span style="font-size:12px;">mL</span></div>
           <div class="metric-sub">终钾 ≈ ${round(citRes.actualKConc, 1)} mmol/L</div>
         </div>
         <div class="metric-box ${citRes.mgLevel}">
-          <div class="metric-label">加 25% 硫酸镁</div>
+          <div class="metric-label">每袋加 25% 硫酸镁</div>
           <div class="metric-value">${citRes.mgso4Ml} <span style="font-size:12px;">mL</span></div>
           <div class="metric-sub">终镁 ≈ ${round(citRes.actualMgConc, 2)} mmol/L</div>
         </div>
         <div class="metric-box ${citRes.gluLevel}">
-          <div class="metric-label">加 50% 葡萄糖</div>
+          <div class="metric-label">每袋加 50% 葡萄糖</div>
           <div class="metric-value">${citRes.gs50Ml} <span style="font-size:12px;">mL</span></div>
           <div class="metric-sub">终糖 ≈ ${round(citRes.actualGluConc, 1)} mmol/L</div>
+        </div>
+        <div class="metric-box ${citRes.hco3Level}">
+          <div class="metric-label">5% NaHCO₃ 建议走速</div>
+          <div class="metric-value">${citRes.naHco3MlH} <span style="font-size:12px;">mL/h</span></div>
+          <div class="metric-sub">单泵输注 · 产碱 ≈ ${round(citRes.hco3GenMmolH, 1)} mmol/h</div>
         </div>
       </div>
 
       <div class="alert alert-danger" style="margin-top:10px;">
-        <strong>🚫 严禁向本袋内加入任何钙剂！</strong>钙剂会中和袋内枸橼酸导致滤器立即凝血，补钙必须经<strong>中心静脉单独通路</strong>泵入（10% 葡萄糖酸钙 / 3% 或 5% 氯化钙）。
+        <strong>🚫 严禁向本袋内加入任何钙剂或碳酸氢钠！</strong>钙剂会中和枸橼酸导致滤器立即凝血；补钙及 5% 碳酸氢钠均须经<strong>独立通路</strong>泵入。
+      </div>
+      <div class="alert alert-${citRes.hco3Level}" style="margin-top:8px;">
+        <strong>5% 碳酸氢钠走速（联动处方流速）：</strong>${citRes.hco3Note}
       </div>
       <div class="alert alert-info" style="margin-top:8px;">
         <strong>加钾（5000mL 袋）：</strong>${citRes.kNote}

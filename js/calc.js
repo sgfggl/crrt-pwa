@@ -176,11 +176,30 @@ export function calculatePrescription(state) {
     const citLoadMmolH = (citFlowMlH / 1000) * citConc;
     const citBloodConc = citLoadMmolH / ((qb * 60) / 1000); // mmol/L blood
 
-    // Approximate citrate clearance by filter (~40-50% of infused citrate is cleared into effluent)
-    const sieving = 0.9;
-    const clearedFraction = Math.min(0.75, (prescribedEffluent * sieving) / (qp + totalPre + prescribedEffluent * 0.25));
+    // Approximate citrate clearance by filter across effluent
+    const sieving = 0.95;
+    const clearedFraction = Math.min(0.75, (prescribedEffluent * sieving) / (qp + totalPre));
     const netCitToPatientMmolH = citLoadMmolH * (1 - clearedFraction);
     const estHco3GenMmolH = netCitToPatientMmolH * 3; // 1 citrate -> 3 HCO3-
+
+    // Buffer-balance calculation for 5% NaHCO3 (0.5952 mmol/mL)
+    const patientHco3 = Number(state.patientHco3) || 22;
+    let targetBufferConc = 28; // mmol/L effluent (replaces ~24 plasma HCO3- + endogenous acid)
+    if (patientHco3 < 15) targetBufferConc = 35;
+    else if (patientHco3 < 20) targetBufferConc = 32;
+    else if (patientHco3 > 30) targetBufferConc = 18;
+    else if (patientHco3 > 26) targetBufferConc = 23;
+
+    const totalBufferDemandMmolH = (prescribedEffluent / 1000) * targetBufferConc;
+    const netNaHco3NeededMmolH = Math.max(0, totalBufferDemandMmolH - estHco3GenMmolH);
+    const rawNaHco3MlH = netNaHco3NeededMmolH / 0.5952;
+    const estNaHco3MlH = isPeds ? Math.round(rawNaHco3MlH) : Math.round(rawNaHco3MlH / 5) * 5;
+    let naHco3Advice = '';
+    if (estNaHco3MlH === 0) {
+      naHco3Advice = '枸橼酸代谢产碱已覆盖废液 HCO₃⁻ 丢失，建议暂停 5% NaHCO₃（0 mL/h），密切监测血气防代谢性碱中毒。';
+    } else {
+      naHco3Advice = `按当前动脉 HCO₃⁻ (${patientHco3} mmol/L) 扣除枸橼酸产碱量后，建议单独泵入 5% NaHCO₃ 约 ${estNaHco3MlH} mL/h，2–4h 按血气滴定。`;
+    }
 
     // Calcium loss & initial supplementation estimate
     // Typical calcium loss in effluent ~ 1.25 mmol/L effluent (depends on iCa & citrate-Ca complexes)
@@ -220,6 +239,9 @@ export function calculatePrescription(state) {
       citLabel,
       netCitToPatientMmolH,
       estHco3GenMmolH,
+      totalBufferDemandMmolH,
+      estNaHco3MlH,
+      naHco3Advice,
       estCaLossMmolH,
       netCaNeededMmolH,
       estCaPumpMlH,
@@ -449,7 +471,18 @@ export function calculateCitrate05Compounding(state) {
   const k = Number(state.patientK) || 4.0;
   const mg = Number(state.patientMg) || 0.85;
   const glu = Number(state.patientGlu) || 7.5;
+  const hco3 = Number(state.patientHco3) || 22;
   const kclAgent = KCL_AGENTS[state.kclConcType] || KCL_AGENTS.kcl_10;
+
+  // Reuse full prescription buffer-balance math for 5% NaHCO3 recommendation under 0.5% citrate
+  const rxCalc = calculatePrescription({ ...state, anticoag: 'citrate05' });
+  const rcaInfo = rxCalc.rca;
+  const naHco3MlH = rcaInfo ? rcaInfo.estNaHco3MlH : 0;
+  const hco3GenMmolH = rcaInfo ? rcaInfo.estHco3GenMmolH : 0;
+  const hco3Level = naHco3MlH === 0 ? 'caution' : (hco3 < 18 ? 'caution' : 'safe');
+  const hco3Note = naHco3MlH === 0
+    ? `当前处方下枸橼酸预计产碱 ${round(hco3GenMmolH, 1)} mmol/h，已覆盖废液丢失，建议暂停 5% NaHCO₃（0 mL/h）；若出现代谢性碱中毒可增加后稀释/透析液流速或适当下调 Qb。`
+    : `当前处方下枸橼酸预计产碱 ${round(hco3GenMmolH, 1)} mmol/h，结合动脉 HCO₃⁻ (${hco3} mmol/L)，建议经单独通路泵入 5% NaHCO₃ 约 ${naHco3MlH} mL/h（严禁与钙剂同路或直接加入 5000mL 枸橼酸袋内！）。`;
 
   // 1. Potassium per 5000mL bag (5 L)
   let targetK = 4.0;
@@ -534,6 +567,7 @@ export function calculateCitrate05Compounding(state) {
     k,
     mg,
     glu,
+    hco3,
     kclAgent,
     kclMl,
     actualKConc,
@@ -546,7 +580,11 @@ export function calculateCitrate05Compounding(state) {
     gs50Ml,
     actualGluConc,
     gluLevel,
-    gluNote
+    gluNote,
+    naHco3MlH,
+    hco3GenMmolH,
+    hco3Level,
+    hco3Note
   };
 }
 
@@ -694,6 +732,7 @@ export function formatOrderSummary(state, calc) {
     lines.push(`抗凝方案: 局部枸橼酸抗凝 - ${citName}`);
     lines.push(`枸橼酸流速: ${r.citFlowMlH} mL/h (滤器前浓度 ${round(r.citBloodConc, 2)} mmol/L 血流量)`);
     lines.push(`初始补钙建议: ${r.calciumAgent.name} 约 ${round(r.estCaPumpMlH, 1)} mL/h (中心静脉单独泵入，按体内iCa²⁺滴定)`);
+    lines.push(`5% 碳酸氢钠建议走速: ${r.estNaHco3MlH} mL/h (已扣除枸橼酸预计产碱 ${round(r.estHco3GenMmolH, 1)} mmol/h，按动脉HCO₃⁻ ${state.patientHco3} mmol/L估算)`);
     lines.push(`监测目标: 滤后 iCa²⁺ 0.25–0.35 mmol/L | 体内 iCa²⁺ 1.0–1.2 mmol/L | tCa/iCa < 2.5`);
   } else if (calc.nonRca) {
     lines.push(`抗凝方案: ${calc.nonRca.title}`);
