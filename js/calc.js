@@ -1,5 +1,5 @@
 // Core clinical calculation engine for CRRT dosing, anticoagulation, fluid compounding & bedside titration
-import { CALCIUM_AGENTS, BASE_FLUID_4000 } from './data.js';
+import { CALCIUM_AGENTS, KCL_AGENTS, BASE_FLUID_4000 } from './data.js';
 
 export function round(val, digits = 1) {
   if (!Number.isFinite(val)) return 0;
@@ -241,12 +241,19 @@ export function calculatePrescription(state) {
         maint: `${Math.round(weight * 5)}–${Math.round(weight * 10)} IU/h 滤器前动脉端持续泵入`,
         target: 'APTT 45–60 s（基础值 1.5–2.0 倍）或 ACT 160–200 s'
       };
-    } else if (state.anticoag === 'lmwh') {
+    } else if (state.anticoag === 'enoxaparin') {
       nonRca = {
-        title: '低分子肝素 (LMWH) 体重参考方案',
-        bolus: `依诺肝素 ${round(weight * 0.15, 1)} mg（或那屈肝素 ${Math.round(weight * 20)} IU）`,
-        maint: `依诺肝素 ${round(weight * 0.05, 2)} mg/h（或那屈肝素 ${Math.round(weight * 7.5)} IU/h）`,
-        target: '抗 Xa 因子活性 0.25–0.35 IU/mL（肾衰易蓄积，严密观察出血）'
+        title: '依诺肝素 (Enoxaparin) 体重参考方案',
+        bolus: `${round(weight * 0.15, 1)} mg（${Math.round(weight * 15)} AXaIU）静脉推注（有出血倾向可免首剂）`,
+        maint: `${round(weight * 0.05, 2)} mg/h（${Math.round(weight * 5)} AXaIU/h）滤器前持续泵入，或 10–20 mg q6–8h 间断追加`,
+        target: '抗 Xa 因子活性 0.25–0.35 IU/mL（肾衰易蓄积，严密监测出血及滤器 TMP）'
+      };
+    } else if (state.anticoag === 'nadroparin') {
+      nonRca = {
+        title: '那屈肝素 (Nadroparin) 体重参考方案',
+        bolus: `${Math.round(weight * 15)}–${Math.round(weight * 25)} AXaIU 滤器前动脉端推注（有出血倾向可减量或免首剂）`,
+        maint: `${Math.round(weight * 5)}–${Math.round(weight * 10)} AXaIU/h 持续泵入，或 ${Math.round(weight * 10)}–${Math.round(weight * 15)} AXaIU q6–8h 追加`,
+        target: '抗 Xa 因子活性 0.25–0.35 IU/mL（肾衰易蓄积，出血风险高者改选局部枸橼酸）'
       };
     } else if (state.anticoag === 'nafamostat') {
       nonRca = {
@@ -336,37 +343,35 @@ export function calculateFluidCompounding(state) {
   const hco3 = Number(state.patientHco3) || 22;
   const fluidFlow = Math.max(0, Number(state.fluidFlowTotal) || 2000);
   const isRca = Boolean(state.isRcaActive);
+  const kclAgent = KCL_AGENTS[state.kclConcType] || KCL_AGENTS.kcl_10;
 
-  // 1. Potassium supplementation per 4000mL bag (10% KCl = 1.341 mmol/mL)
+  // 1. Potassium supplementation per 4000mL bag (+ 250mL 5% NaHCO3 = 4.25L)
   let targetK = 4.0;
-  let kclMl = 12;
-  let kNote = '维持正常血钾';
+  let kNotePrefix = '血钾正常';
   if (k < 3.0) {
     targetK = 5.0;
-    kclMl = 15;
-    kNote = '重度低钾：每袋 4000mL 加 10% KCl 15 mL，并考虑额外静脉补钾，2h 复查血钾';
+    kNotePrefix = '重度低钾（建议同时静脉补钾，2h 复查血钾）';
   } else if (k < 3.5) {
     targetK = 4.5;
-    kclMl = 14;
-    kNote = '轻中度低钾：每袋 4000mL 加 10% KCl 14 mL';
+    kNotePrefix = '轻中度低钾';
   } else if (k <= 4.5) {
     targetK = 4.0;
-    kclMl = 12;
-    kNote = '血钾正常：每袋 4000mL 加 10% KCl 12 mL 维持平衡';
+    kNotePrefix = '血钾正常，维持平衡';
   } else if (k <= 5.5) {
     targetK = 3.0;
-    kclMl = 9;
-    kNote = '轻度高钾：每袋 4000mL 加 10% KCl 8–10 mL，缓慢降钾';
+    kNotePrefix = '轻度高钾，缓慢降钾';
   } else if (k <= 6.0) {
     targetK = 2.0;
-    kclMl = 6;
-    kNote = '中度高钾：每袋 4000mL 加 10% KCl 5–6 mL，每 2–4h 监测血钾';
+    kNotePrefix = '中度高钾，每 2–4h 监测血钾';
   } else {
     targetK = 0;
-    kclMl = 0;
-    kNote = '重度高钾 (> 6.0 mmol/L)：暂不加钾（无钾置换液），每 1–2h 复查血钾，降至 5.5 以下及时加钾防反跳低钾';
+    kNotePrefix = '重度高钾 (> 6.0 mmol/L)：暂不加钾（无钾置换液），每 1–2h 复查血钾防反跳低钾';
   }
-  const actualKConc = (kclMl * 1.341) / 4.25;
+  const kclMl = targetK > 0 ? round((targetK * 4.25) / kclAgent.concMmolPerMl, 1) : 0;
+  const actualKConc = (kclMl * kclAgent.concMmolPerMl) / 4.25;
+  const kNote = targetK > 0
+    ? `${kNotePrefix}：每袋 4000mL 基础液加 ${kclAgent.name} ${kclMl} mL（终钾 ≈ ${round(actualKConc, 1)} mmol/L）。${kclAgent.id === 'kcl_15' ? '⚠️ 15% KCl 浓度较高，加入后务必充分摇匀！' : ''}`
+    : kNotePrefix;
 
   // 2. 5% NaHCO3 infusion rate (mL/h)
   // Baseline for 4000mL A fluid: 250 mL 5% NaHCO3 gives ~35 mmol/L HCO3- (ratio 250/4000 = 6.25%).
@@ -420,6 +425,7 @@ export function calculateFluidCompounding(state) {
 
   return {
     k,
+    kclAgent,
     targetK,
     kclMl,
     actualKConc,
@@ -432,6 +438,115 @@ export function calculateFluidCompounding(state) {
     addWaterMl,
     addNacl10Ml,
     naAdvice
+  };
+}
+
+/**
+ * Dynamic compounding calculator for 0.5% Sodium Citrate Hemofiltration Replacement Fluid (5000mL bag)
+ * Official spec: Na+ 140, Cl- 86, Citrate 18 mmol/L; NO K+, NO Mg2+, NO Ca2+, NO Glucose!
+ */
+export function calculateCitrate05Compounding(state) {
+  const k = Number(state.patientK) || 4.0;
+  const mg = Number(state.patientMg) || 0.85;
+  const glu = Number(state.patientGlu) || 7.5;
+  const kclAgent = KCL_AGENTS[state.kclConcType] || KCL_AGENTS.kcl_10;
+
+  // 1. Potassium per 5000mL bag (5 L)
+  let targetK = 4.0;
+  let kLevel = 'safe';
+  let kPrefix = '血钾正常';
+  if (k < 3.0) {
+    targetK = 5.0;
+    kLevel = 'danger';
+    kPrefix = '重度低钾（建议同时静脉补钾，2h 复查血钾）';
+  } else if (k < 3.5) {
+    targetK = 4.5;
+    kLevel = 'caution';
+    kPrefix = '轻中度低钾';
+  } else if (k <= 4.5) {
+    targetK = 4.0;
+    kLevel = 'safe';
+    kPrefix = '血钾正常，维持平衡';
+  } else if (k <= 5.5) {
+    targetK = 3.0;
+    kLevel = 'info';
+    kPrefix = '轻度高钾，缓慢降钾';
+  } else if (k <= 6.0) {
+    targetK = 2.0;
+    kLevel = 'caution';
+    kPrefix = '中度高钾';
+  } else {
+    targetK = 0;
+    kLevel = 'danger';
+    kPrefix = '重度高钾 (> 6.0 mmol/L)：本袋不加钾，每 1–2h 复查血钾';
+  }
+  const kclMl = targetK > 0 ? round((targetK * 5) / kclAgent.concMmolPerMl, 1) : 0;
+  const actualKConc = (kclMl * kclAgent.concMmolPerMl) / 5;
+  const kNote = targetK > 0
+    ? `${kPrefix}：每袋 5000mL 枸橼酸置换液加 ${kclAgent.name} ${kclMl} mL（终钾 ≈ ${round(actualKConc, 1)} mmol/L）。${kclAgent.id === 'kcl_15' ? '⚠️ 15% KCl 浓度高，加液后务必充分摇匀！' : ''}`
+    : kPrefix;
+
+  // 2. Magnesium per 5000mL bag (25% MgSO4 = 1.014 mmol Mg2+/mL, 10mL = 2.5g = 10.14 mmol)
+  let targetMg = 0.8;
+  let mgLevel = 'safe';
+  let mgNote = '';
+  if (mg < 0.70) {
+    targetMg = 1.2;
+    mgLevel = 'caution';
+    mgNote = '低镁血症（枸橼酸可螯合 Mg²⁺ 加重低镁！）：每袋 5000mL 加 25% 硫酸镁约 6 mL（终浓度 ~1.2 mmol/L），必要时另经静脉缓慢静滴 25% 硫酸镁 10 mL (2.5g)。';
+  } else if (mg <= 1.05) {
+    targetMg = 0.8;
+    mgLevel = 'safe';
+    mgNote = '血镁正常：因本液不含镁，每袋 5000mL 加 25% 硫酸镁约 4 mL（终浓度 ~0.8 mmol/L）维持稳态；或按科室习惯经后稀释/静脉常规补镁。';
+  } else if (mg <= 1.25) {
+    targetMg = 0.5;
+    mgLevel = 'info';
+    mgNote = '血镁略高：每袋 5000mL 减量加 25% 硫酸镁约 2.5 mL（终浓度 ~0.5 mmol/L）或暂不加镁，动态复查。';
+  } else {
+    targetMg = 0;
+    mgLevel = 'caution';
+    mgNote = '高镁血症 (> 1.25 mmol/L)：本袋不加硫酸镁，每日复查血镁。';
+  }
+  const mgso4Ml = targetMg > 0 ? round((targetMg * 5) / 1.014, 1) : 0;
+  const actualMgConc = (mgso4Ml * 1.014) / 5;
+
+  // 3. Glucose per 5000mL bag (50% GS = 2.775 mmol/mL, 20mL = 10g = 55.5 mmol)
+  let targetGlu = 5.5;
+  let gluLevel = 'safe';
+  let gluNote = '';
+  if (glu < 4.5) {
+    targetGlu = 10.0;
+    gluLevel = 'danger';
+    gluNote = '低血糖 / 低血糖高危：本液无糖！每袋 5000mL 加 50% 葡萄糖 18–20 mL（约 1 支，终浓度 ~10 mmol/L），并立即处理低血糖、每 1–2h 监测血糖。';
+  } else if (glu <= 10.0) {
+    targetGlu = 5.5;
+    gluLevel = 'safe';
+    gluNote = '血糖在目标范围：每袋 5000mL 加 50% 葡萄糖 10 mL（半支，终浓度 ~5.5 mmol/L）预防医源性低血糖（若后稀释已使用含糖常规液且肠内/肠外营养充足，可酌情减半或不加）。';
+  } else {
+    targetGlu = 0;
+    gluLevel = 'info';
+    gluNote = '高血糖 (> 10.0 mmol/L)：本袋可不加葡萄糖（0 mL），利用无糖置换液辅助控糖，但仍需每 2–4h 监测血糖防低血糖。';
+  }
+  const gs50Ml = targetGlu > 0 ? round((targetGlu * 5) / 2.775, 0) : 0;
+  const actualGluConc = (gs50Ml * 2.775) / 5;
+
+  return {
+    k,
+    mg,
+    glu,
+    kclAgent,
+    kclMl,
+    actualKConc,
+    kLevel,
+    kNote,
+    mgso4Ml,
+    actualMgConc,
+    mgLevel,
+    mgNote,
+    gs50Ml,
+    actualGluConc,
+    gluLevel,
+    gluNote
   };
 }
 
@@ -495,14 +610,14 @@ export function evaluateTitration(state) {
     sysAction = {
       level: 'danger',
       title: `严重低钙血症（${sysIca} mmol/L < 0.85，警惕心律失常/低血压！）`,
-      detail: `立即中心静脉缓慢推注 10% 葡萄糖酸钙 10–20 mL（或 5% 氯化钙 5–10 mL），并将补钙泵速上调 25–30%（至约 ${newCa} mL/h），30–60 min 复查血气并排查枸橼酸蓄积！`
+      detail: `立即中心静脉缓慢推注 10% 葡萄糖酸钙 10–20 mL（或 3% 氯化钙 10–15 mL / 5% 氯化钙 5–10 mL），并将补钙泵速上调 25–30%（至约 ${newCa} mL/h），30–60 min 复查血气并排查枸橼酸蓄积！`
     };
   } else if (sysIca < 1.00) {
     const newCa = round(curCa * 1.15, 1);
     sysAction = {
       level: 'caution',
       title: `体内游离钙偏低（${sysIca} mmol/L）`,
-      detail: `可静脉推注 10% 葡萄糖酸钙 10 mL，并将补钙泵速上调 15–20%（至约 ${newCa} mL/h），2h 后复查。`
+      detail: `可中心静脉推注 10% 葡萄糖酸钙 10 mL（或 3% 氯化钙 10 mL），并将补钙泵速上调 15–20%（至约 ${newCa} mL/h），2h 后复查。`
     };
   } else if (sysIca > 1.30) {
     const newCa = round(curCa * 0.75, 1);

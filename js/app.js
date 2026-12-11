@@ -3,6 +3,7 @@ import {
   CITRATE_05_PRODUCT,
   BASE_FLUID_4000,
   CALCIUM_AGENTS,
+  KCL_AGENTS,
   ANTICOAG_PROTOCOLS,
   COMPARISON_ROWS,
   TROUBLESHOOTING_ITEMS
@@ -12,6 +13,7 @@ import {
   recommendPrescription,
   calculatePrescription,
   calculateFluidCompounding,
+  calculateCitrate05Compounding,
   evaluateTitration,
   formatOrderSummary
 } from './calc.js';
@@ -55,7 +57,8 @@ function renderPrescribeView() {
     { id: 'citrate05', label: '0.5%枸橼酸置换液 (新)' },
     { id: 'citrate4', label: '4%枸橼酸钠' },
     { id: 'ufh', label: '普通肝素' },
-    { id: 'lmwh', label: '低分子肝素' },
+    { id: 'enoxaparin', label: '依诺肝素' },
+    { id: 'nadroparin', label: '那屈肝素' },
     { id: 'nafamostat', label: '萘莫司他' },
     { id: 'argatroban', label: '阿加曲班' },
     { id: 'none', label: '无抗凝' }
@@ -294,11 +297,83 @@ function renderPrescribeView() {
 
 /* ==================== VIEW 2: FLUID COMPOUNDING ==================== */
 function renderFluidView() {
+  const citRes = calculateCitrate05Compounding(state);
   const res = calculateFluidCompounding(state);
+  const kclName = (KCL_AGENTS[state.kclConcType] || KCL_AGENTS.kcl_10).name;
 
   return `
-    <!-- Conventional 4000mL Base Fluid Compounding Calculator -->
+    <!-- Shared KCl Concentration Selector -->
+    <section class="card">
+      <div class="field">
+        <label>院内氯化钾制剂规格（同步应用于下方两种置换液调配器）</label>
+        <div class="segment-bar">
+          <button class="segment-btn ${state.kclConcType === 'kcl_10' ? 'active' : ''}" data-kcl-type="kcl_10">10% 氯化钾 (1.34 mmol/mL)</button>
+          <button class="segment-btn ${state.kclConcType === 'kcl_15' ? 'active' : ''}" data-kcl-type="kcl_15">15% 氯化钾 (2.01 mmol/mL)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 0.5% Sodium Citrate Hemofiltration Replacement Fluid (5000mL) Dynamic Compounder -->
     <section class="card card-highlight">
+      <div class="card-header">
+        <div>
+          <h2 class="card-title">0.5% 枸橼酸钠置换液动态调配器</h2>
+          <p class="card-subtitle">5000 mL/袋 · 无 K⁺ / Mg²⁺ / Ca²⁺ / 糖，按实时化验补配</p>
+        </div>
+        <span class="badge badge-accent">5000 mL/袋</span>
+      </div>
+
+      <div class="form-grid-3">
+        <div class="field">
+          <label>血钾 K⁺ <span class="unit">mmol/L</span></label>
+          <input type="number" class="input" data-field="patientK" value="${state.patientK}" min="1.5" max="9.0" step="0.1" />
+        </div>
+        <div class="field">
+          <label>血镁 Mg²⁺ <span class="unit">mmol/L</span></label>
+          <input type="number" class="input" data-field="patientMg" value="${state.patientMg}" min="0.2" max="3.0" step="0.05" />
+        </div>
+        <div class="field">
+          <label>血糖 Glu <span class="unit">mmol/L</span></label>
+          <input type="number" class="input" data-field="patientGlu" value="${state.patientGlu}" min="1.5" max="35.0" step="0.5" />
+        </div>
+      </div>
+
+      <div class="divider"></div>
+
+      <div class="form-grid-3">
+        <div class="metric-box ${citRes.kLevel}">
+          <div class="metric-label">加 ${kclName}</div>
+          <div class="metric-value">${citRes.kclMl} <span style="font-size:12px;">mL</span></div>
+          <div class="metric-sub">终钾 ≈ ${round(citRes.actualKConc, 1)} mmol/L</div>
+        </div>
+        <div class="metric-box ${citRes.mgLevel}">
+          <div class="metric-label">加 25% 硫酸镁</div>
+          <div class="metric-value">${citRes.mgso4Ml} <span style="font-size:12px;">mL</span></div>
+          <div class="metric-sub">终镁 ≈ ${round(citRes.actualMgConc, 2)} mmol/L</div>
+        </div>
+        <div class="metric-box ${citRes.gluLevel}">
+          <div class="metric-label">加 50% 葡萄糖</div>
+          <div class="metric-value">${citRes.gs50Ml} <span style="font-size:12px;">mL</span></div>
+          <div class="metric-sub">终糖 ≈ ${round(citRes.actualGluConc, 1)} mmol/L</div>
+        </div>
+      </div>
+
+      <div class="alert alert-danger" style="margin-top:10px;">
+        <strong>🚫 严禁向本袋内加入任何钙剂！</strong>钙剂会中和袋内枸橼酸导致滤器立即凝血，补钙必须经<strong>中心静脉单独通路</strong>泵入（10% 葡萄糖酸钙 / 3% 或 5% 氯化钙）。
+      </div>
+      <div class="alert alert-info" style="margin-top:8px;">
+        <strong>加钾（5000mL 袋）：</strong>${citRes.kNote}
+      </div>
+      <div class="alert alert-${citRes.mgLevel}" style="margin-top:8px;">
+        <strong>加镁（5000mL 袋）：</strong>${citRes.mgNote}
+      </div>
+      <div class="alert alert-${citRes.gluLevel}" style="margin-top:8px;">
+        <strong>加糖（5000mL 袋）：</strong>${citRes.gluNote}
+      </div>
+    </section>
+
+    <!-- Conventional 4000mL Base Fluid Compounding Calculator -->
+    <section class="card">
       <div class="card-header">
         <div>
           <h2 class="card-title">常规置换液动态调配器</h2>
@@ -343,7 +418,7 @@ function renderFluidView() {
 
       <div class="metrics-grid">
         <div class="metric-box info">
-          <div class="metric-label">每袋 4000mL 加 10% KCl</div>
+          <div class="metric-label">每袋 4000mL 加 ${kclName}</div>
           <div class="metric-value">${res.kclMl} <span style="font-size:13px;">mL</span></div>
           <div class="metric-sub">配后终钾 ≈ ${round(res.actualKConc, 1)} mmol/L</div>
         </div>
@@ -396,10 +471,6 @@ function renderFluidView() {
         </table>
       </div>
 
-      <div class="alert alert-caution" style="margin-top:10px;">
-        <strong>⚠️ 关键提醒（不含钙、镁、钾、糖）：</strong>使用前需将电解质调整至正常范围；治疗期间密切监测 <strong>血钾、血镁、血磷及血糖</strong>，并结合后稀释常规置换液或静脉途径及时补充。
-      </div>
-
       <ul class="bullet-list" style="margin-top:10px;">
         ${CITRATE_05_PRODUCT.highlights.map(h => `<li>${h}</li>`).join('')}
       </ul>
@@ -426,7 +497,7 @@ function renderFluidView() {
             <tr><td>Ca²⁺</td><td>${BASE_FLUID_4000.raw.ca}</td><td>${BASE_FLUID_4000.with250NaHco3.ca}</td></tr>
             <tr><td>Mg²⁺</td><td>${BASE_FLUID_4000.raw.mg}</td><td>${BASE_FLUID_4000.with250NaHco3.mg}</td></tr>
             <tr><td>Glucose</td><td>${BASE_FLUID_4000.raw.glucose}</td><td>${BASE_FLUID_4000.with250NaHco3.glucose}</td></tr>
-            <tr><td>K⁺</td><td>0（按血钾加 10% KCl）</td><td>每加 10 mL 10% KCl ≈ +3.2 mmol/L</td></tr>
+            <tr><td>K⁺</td><td>0（按血钾加 KCl）</td><td>10% KCl 每 10mL ≈ +3.2 mmol/L；15% KCl 每 10mL ≈ +4.7 mmol/L</td></tr>
           </tbody>
         </table>
       </div>
@@ -768,6 +839,13 @@ function bindEvents() {
       showToast(`已同步常规基础液流速 (${convFlow} mL/h)`);
     });
   }
+
+  // Fluid KCl concentration toggle (10% vs 15%)
+  mainEl.querySelectorAll('[data-kcl-type]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      updateState({ kclConcType: btn.dataset.kclType });
+    });
+  });
 
   // Fluid RCA active toggle
   mainEl.querySelectorAll('[data-rca-active]').forEach(btn => {

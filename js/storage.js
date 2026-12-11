@@ -18,10 +18,13 @@ export const DEFAULT_STATE = {
   postHasCalcium: true, // whether post-dilution/dialysate uses standard Ca-containing 4000mL fluid
   calciumAgent: 'ca_gluc_10', // ca_gluc_10 | cacl2_5 | cacl2_10
 
-  // Fluid compounding (4000mL base bag)
+  // Fluid compounding (shared + 5000mL citrate05 + 4000mL base bag)
+  kclConcType: 'kcl_10', // kcl_10 (10% KCl) | kcl_15 (15% KCl)
   patientK: 4.2,
   patientNa: 140,
   patientHco3: 22,
+  patientMg: 0.85,
+  patientGlu: 7.5,
   targetNa24h: 140,
   fluidFlowTotal: 2000, // mL/h total conventional base fluid flow (for 5% NaHCO3 rate)
   isRcaActive: true,
@@ -42,7 +45,9 @@ export function loadState() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return { ...DEFAULT_STATE };
-    return { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    const parsed = { ...DEFAULT_STATE, ...JSON.parse(raw) };
+    if (parsed.anticoag === 'lmwh') parsed.anticoag = 'enoxaparin';
+    return parsed;
   } catch {
     return { ...DEFAULT_STATE };
   }

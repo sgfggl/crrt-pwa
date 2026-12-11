@@ -61,6 +61,13 @@ export const CALCIUM_AGENTS = {
     spec: '10mL/支（含元素钙 2.25 mmol）',
     route: '中心静脉单独通路持续泵入（外周静脉渗漏风险较低，但仍推荐中心静脉）'
   },
+  cacl2_3: {
+    id: 'cacl2_3',
+    name: '3% 氯化钙',
+    concMmolPerMl: 0.204,
+    spec: '含元素钙 0.204 mmol/mL（直接提供游离钙，不依赖肝脏代谢）',
+    route: '必须经中心静脉单独通路持续泵入（严禁外周静脉，渗漏易致组织坏死）'
+  },
   cacl2_5: {
     id: 'cacl2_5',
     name: '5% 氯化钙',
@@ -74,6 +81,21 @@ export const CALCIUM_AGENTS = {
     concMmolPerMl: 0.68,
     spec: '10mL/支（含元素钙 6.8 mmol）',
     route: '必须经中心静脉单独通路泵入，浓度高，注意微量泵精准控制'
+  }
+};
+
+export const KCL_AGENTS = {
+  kcl_10: {
+    id: 'kcl_10',
+    name: '10% 氯化钾',
+    concMmolPerMl: 1.341,
+    spec: '10mL/支 = 13.4 mmol K⁺'
+  },
+  kcl_15: {
+    id: 'kcl_15',
+    name: '15% 氯化钾',
+    concMmolPerMl: 2.012,
+    spec: '10mL/支 = 20.1 mmol K⁺（高浓度钾制剂，加液后务必摇匀）'
   }
 };
 
@@ -126,19 +148,33 @@ export const ANTICOAG_PROTOCOLS = [
     ]
   },
   {
-    id: 'lmwh',
-    shortName: '低分子肝素 (LMWH)',
-    tag: '便捷抗凝',
+    id: 'enoxaparin',
+    shortName: '依诺肝素 (Enoxaparin)',
+    tag: '低分子肝素',
     badgeClass: 'badge-caution',
-    summary: '如那屈肝素、依诺肝素、达肝素，操作简便，但肾衰时易蓄积且鱼精蛋白仅部分拮抗。',
-    indications: '无高出血风险、不便频繁测 APTT 或习惯使用 LMWH 的单位。',
-    contraindications: '活动性出血、HIT 病史、严重血小板减少。',
-    target: '抗 Xa 因子活性 0.25–0.35 IU/mL（多数医院不常规开展，临床易盲调导致蓄积出血）。',
-    monitoring: '有条件者测抗 Xa 因子活性；密切观察出血征象、血红蛋白及滤器跨膜压。',
+    summary: '常用规格 4000 AXaIU (40mg) / 0.4mL，抗 Xa/IIa 比值高、操作简便，但肾衰患者清除减慢易蓄积。',
+    indications: '无高出血风险、无 HIT 病史，且不适合局部枸橼酸或不便频繁监测 APTT 的患者。',
+    contraindications: '活动性出血、HIT 病史、严重血小板减少（< 50×10⁹/L）、近期颅内出血或大手术。',
+    target: '抗 Xa 因子活性 0.25–0.35 IU/mL（常规不测 APTT；多数医院未常规开展抗 Xa 监测，需警惕蓄积出血）。',
+    monitoring: '有条件者测抗 Xa 因子活性；严密监测血红蛋白、出血征象、血小板及滤器 TMP。',
     pearls: [
-      '依诺肝素参考：首剂 0.15 mg/kg（15 IU/kg），维持 0.05 mg/kg/h（5 IU/kg/h）或每 6–8h 静脉追加 10–20 mg。',
-      '那屈肝素参考：首剂 15–25 IU/kg，维持 5–10 IU/kg/h。',
-      '因 CRRT 清除有限、半衰期延长，ICU 危重患者不如局部枸橼酸安全。'
+      'CRRT 参考剂量：首剂 0.15 mg/kg（15 AXaIU/kg）静脉推注，维持 0.05 mg/kg/h（5 AXaIU/kg/h）滤器前持续泵入；或间断追加 10–20 mg（1000–2000 AXaIU）q6–8h。',
+      '有出血倾向者可免首剂或减量 30–50%；鱼精蛋白仅能部分拮抗（约 60% 抗 Xa 活性）。'
+    ]
+  },
+  {
+    id: 'nadroparin',
+    shortName: '那屈肝素 (Nadroparin)',
+    tag: '低分子肝素',
+    badgeClass: 'badge-caution',
+    summary: '常用规格 4100 AXaIU / 0.4mL，临床使用广泛，与依诺肝素同属低分子肝素，肾功能不全时存在蓄积风险。',
+    indications: '无高出血风险、无 HIT 病史，需便捷全身抗凝的 CRRT 患者。',
+    contraindications: '活动性出血、HIT 病史、严重血小板减少。',
+    target: '抗 Xa 因子活性 0.25–0.35 IU/mL。',
+    monitoring: '有条件者测抗 Xa 因子活性；监测血红蛋白、皮肤黏膜/引流液出血情况及滤器压力。',
+    pearls: [
+      'CRRT 参考剂量：首剂 15–25 AXaIU/kg 滤器前动脉端推注，维持 5–10 AXaIU/kg/h 持续泵入；或间断追加 10–15 AXaIU/kg q6–8h。',
+      '若出现出血倾向或长时程 CRRT 蓄积风险，建议改换 0.5% 枸橼酸钠血滤置换液局部抗凝。'
     ]
   },
   {
