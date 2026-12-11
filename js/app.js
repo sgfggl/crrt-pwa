@@ -94,6 +94,10 @@ function renderPrescribeView() {
           <label>净超滤脱水 Quf <span class="unit">mL/h</span></label>
           <input type="number" class="input" data-field="qUf" value="${state.qUf}" min="0" max="1000" step="20" />
         </div>
+        <div class="field field-full">
+          <label>当前动脉 HCO₃⁻（全抗凝模式联动计算 5% 碳酸氢钠走速） <span class="unit">mmol/L</span></label>
+          <input type="number" class="input" data-field="patientHco3" value="${state.patientHco3}" min="5" max="45" step="1" />
+        </div>
       </div>
 
       <div class="divider"></div>
@@ -172,10 +176,6 @@ function renderPrescribeView() {
               <option value="true" ${state.postHasCalcium ? 'selected' : ''}>含钙 (常规4000mL基础液)</option>
               <option value="false" ${!state.postHasCalcium ? 'selected' : ''}>无钙置换液/透析液</option>
             </select>
-          </div>
-          <div class="field field-full">
-            <label>患者当前动脉 HCO₃⁻（用于精准计算 5% 碳酸氢钠走速） <span class="unit">mmol/L</span></label>
-            <input type="number" class="input" data-field="patientHco3" value="${state.patientHco3}" min="5" max="45" step="1" />
           </div>
         </div>
       ` : ''}
@@ -276,6 +276,23 @@ function renderPrescribeView() {
           <h2 class="card-title">${calc.nonRca.title}</h2>
           <span class="badge badge-accent">按体重 ${calc.weight} kg 计算</span>
         </div>
+        ${calc.nonRcaBicarb ? `
+          <div class="metrics-grid" style="margin-bottom:10px;">
+            <div class="metric-box safe">
+              <div class="metric-label">5% 碳酸氢钠建议走速</div>
+              <div class="metric-value">${calc.nonRcaBicarb.estNaHco3MlH} <span style="font-size:12px;font-weight:600;">mL/h</span></div>
+              <div class="metric-sub">约 ${calc.nonRcaBicarb.per4000Ml} mL / 4000mL基础液</div>
+            </div>
+            <div class="metric-box info">
+              <div class="metric-label">目标置换液 HCO₃⁻</div>
+              <div class="metric-value">${calc.nonRcaBicarb.targetConc} <span style="font-size:12px;font-weight:600;">mmol/L</span></div>
+              <div class="metric-sub">当前动脉 HCO₃⁻ ${calc.nonRcaBicarb.patientHco3} mmol/L</div>
+            </div>
+          </div>
+          <div class="alert alert-info" style="margin-bottom:10px;">
+            <strong>5% 碳酸氢钠调整：</strong>${calc.nonRcaBicarb.note}（常规基础液总流速 ${calc.nonRcaBicarb.convFlow} mL/h，单独泵入或按袋配比）。
+          </div>
+        ` : ''}
         <div class="kv-list">
           <div class="kv-row">
             <span class="kv-key">首剂 / 预冲</span>

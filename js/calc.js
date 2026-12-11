@@ -301,6 +301,39 @@ export function calculatePrescription(state) {
     }
   }
 
+  // Universal 5% NaHCO3 recommendation for non-RCA modes (based on conventional A fluid flow & arterial HCO3-)
+  let nonRcaBicarb = null;
+  if (!isRca && state.modality !== 'SCUF') {
+    const patientHco3 = Number(state.patientHco3) || 22;
+    const convFlow = qPre + qPost + qDial; // mL/h
+    let targetConc = 32; // mmol/L
+    let note = '血 HCO₃⁻ 正常，常规目标置换液 HCO₃⁻ ≈ 32 mmol/L';
+    if (patientHco3 < 15) {
+      targetConc = 38;
+      note = '重度代谢性酸中毒：上调目标 HCO₃⁻ 至 ~38 mmol/L，2–4h 复查血气防过矫';
+    } else if (patientHco3 < 20) {
+      targetConc = 35;
+      note = '轻中度代谢性酸中毒：目标 HCO₃⁻ ≈ 35 mmol/L（约 235–250 mL / 4000mL 基础液）';
+    } else if (patientHco3 > 30) {
+      targetConc = 22;
+      note = '明显代谢性碱中毒：大幅下调 5% NaHCO₃ 走速（目标 ~22 mmol/L），复查血气';
+    } else if (patientHco3 > 26) {
+      targetConc = 26;
+      note = '偏碱倾向：适当下调 5% NaHCO₃ 走速（目标 ~26 mmol/L）';
+    }
+    const rawMlH = ((convFlow / 1000) * targetConc) / 0.5952;
+    const estNaHco3MlH = isPeds ? Math.round(rawMlH) : Math.round(rawMlH / 5) * 5;
+    const per4000Ml = convFlow > 0 ? Math.round((estNaHco3MlH / convFlow) * 4000) : 0;
+    nonRcaBicarb = {
+      patientHco3,
+      convFlow,
+      targetConc,
+      estNaHco3MlH,
+      per4000Ml,
+      note
+    };
+  }
+
   // Warnings
   const warnings = [];
   if (isPeds) {
@@ -352,6 +385,7 @@ export function calculatePrescription(state) {
     isRca,
     rca,
     nonRca,
+    nonRcaBicarb,
     warnings
   };
 }
@@ -738,6 +772,9 @@ export function formatOrderSummary(state, calc) {
     lines.push(`抗凝方案: ${calc.nonRca.title}`);
     lines.push(`用法: ${calc.nonRca.maint}`);
     lines.push(`目标: ${calc.nonRca.target}`);
+    if (calc.nonRcaBicarb) {
+      lines.push(`5% 碳酸氢钠建议走速: ${calc.nonRcaBicarb.estNaHco3MlH} mL/h (约 ${calc.nonRcaBicarb.per4000Ml} mL/4000mL基础液，按动脉HCO₃⁻ ${calc.nonRcaBicarb.patientHco3} mmol/L估算)`);
+    }
   }
 
   return lines.join('\n');
