@@ -1,0 +1,20 @@
+{
+  "name": "ICU CRRT 剂量与方案助手",
+  "short_name": "CRRT助手",
+  "description": "面向 ICU 临床医护的 CRRT 剂量计算、0.5% 枸橼酸钠血滤置换液与常规置换液调配及多抗凝方案调整 PWA",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f3f6f8",
+  "theme_color": "#0369a1",
+  "lang": "zh-CN",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
